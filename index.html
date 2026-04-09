@@ -629,6 +629,9 @@
       <button class="tb-btn" id="btn_cloud_castello">
         <span class="tb-btn-icon">🏛️</span><span class="btn-text">Castello Fond.</span>
       </button>
+      <button class="tb-btn" id="btn_cloud_ponte">
+        <span class="tb-btn-icon">🌉</span><span class="btn-text">Ponte Acquedotto</span>
+      </button>
 
       <!-- NAVIGAZIONE -->
       <div class="tb-section">
@@ -698,6 +701,12 @@
         btnId: "btn_cloud_castello",
         path: "./pointclouds/castello-fondazione/metadata.json",
         name: "Viewer DLUss — Castello Fondazione"
+      },
+      {
+        id: "ponte",
+        btnId: "btn_cloud_ponte",
+        path: "./pointclouds/ponte-acquedotto/metadata.json",
+        name: "Viewer DLUss — Ponte Acquedotto"
       }
     ];
 
@@ -870,6 +879,7 @@
 
       el("btn_cloud_acquedotto").onclick = () => loadCloud(CLOUDS[0]);
       el("btn_cloud_castello").onclick = () => loadCloud(CLOUDS[1]);
+      el("btn_cloud_ponte").onclick = () => loadCloud(CLOUDS[2]);
 
       // Segna nuvola attiva
       (function markDefaultCloud() {
