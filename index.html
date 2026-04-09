@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="it">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Viewer DLUss — Point Cloud Viewer</title>
+  <meta name="description" content="Viewer DLUss — Visualizzatore nuvole di punti 3D by 3DLUss">
+
+  <!-- Stili Potree -->
+  <link rel="stylesheet" href="libs/potree/potree.css">
+  <link rel="stylesheet" href="libs/jquery-ui/jquery-ui.min.css">
+  <link rel="stylesheet" href="libs/spectrum/spectrum.css">
+  <link rel="stylesheet" href="libs/jstree/themes/mixed/style.min.css">
+
+  <style>
+    /* ============================================================
+       Viewer DLUss — Design System Light
+       Colori:
+       - Background: #0d0d0f
+       - Gold: #f5d300
+       - Cyan: #06b6d4
+       - Border: #2a2a38
+    ============================================================ */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0d0d0f;
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #f0f0f5;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* ---- LOADING OVERLAY ---- */
+    #dluss_loading {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0d0d0f 0%, #14141a 50%, #0d0d0f 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      transition: opacity 0.6s ease;
+    }
+
+    #dluss_loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 40px;
+    }
+
+    .loading-logo-box {
+      width: 52px;
+      height: 52px;
+      border: 2px solid rgba(245, 211, 0, 0.6);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(245, 211, 0, 0.05);
+      box-shadow: 0 0 20px rgba(245, 211, 0, 0.3);
+      animation: brand-pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes brand-pulse {
+      0%, 100% {
+        box-shadow: 0 0 10px rgba(245, 211, 0, 0.3);
+        border-color: rgba(245, 211, 0, 0.4);
+      }
+      50% {
+        box-shadow: 0 0 30px rgba(245, 211, 0, 0.7);
+        border-color: rgba(245, 211, 0, 0.9);
+      }
+    }
+
+    .loading-brand-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .loading-brand-name {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+
+    .loading-brand-sub {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(245, 211, 0, 0.7);
+    }
+
+    .loading-spinner-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .loading-spinner {
+      width: 56px;
+      height: 56px;
+      border: 3px solid rgba(6, 182, 212, 0.15);
+      border-top-color: #06b6d4;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loading-text {
+      color: rgba(240, 240, 245, 0.55);
+      font-size: 13px;
+      letter-spacing: 1px;
+    }
+
+    .loading-bar-wrap {
+      width: 240px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .loading-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #06b6d4, #f5d300);
+      border-radius: 3px;
+      width: 0%;
+      animation: prog 2.5s ease forwards;
+    }
+
+    @keyframes prog {
+      0% { width: 0% }
+      60% { width: 75% }
+      100% { width: 100% }
+    }
+
+    /* ---- POTREE CONTAINER ---- */
+    .potree_container {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      left: 0;
+      top: 0;
+    }
+
+    /* ---- HEADER BAR ---- */
+    #dluss_header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 48px;
+      background: rgba(13, 13, 15, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(245, 211, 0, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 200;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-logo {
+      width: 28px;
+      height: 28px;
+      border: 1px solid rgba(245, 211, 0, 0.5);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(245, 211, 0, 0.05);
+      box-shadow: 0 0 8px rgba(245, 211, 0, 0.2);
+    }
+
+    .header-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: 0.3px;
+    }
+
+    .header-subtitle {
+      font-size: 10px;
+      color: rgba(245, 211, 0, 0.6);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-left: 2px;
+    }
+
+    #header_project_name {
+      font-size: 12px;
+      color: rgba(6, 182, 212, 0.8);
+      font-style: italic;
+      background: rgba(6, 182, 212, 0.05);
+      border: 1px solid rgba(6, 182, 212, 0.15);
+      border-radius: 20px;
+      padding: 3px 12px;
+    }
+
+    /* ---- TOOLBAR ---- */
+    #dluss_toolbar {
+      position: absolute;
+      top: 58px;
+      right: 10px;
+      width: 190px;
+      background: rgba(13, 13, 15, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      z-index: 150;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(245, 211, 0, 0.03);
+      overflow: hidden;
+      transition: max-height 0.35s ease, opacity 0.25s ease;
+      max-height: 900px;
+    }
+
+    #dluss_toolbar.collapsed {
+      max-height: 42px;
+    }
+
+    .toolbar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      cursor: pointer;
+      user-select: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .toolbar-header:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .toolbar-header-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f5d300;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .toolbar-toggle-icon {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.4);
+      transition: transform 0.3s;
+    }
+
+    .toolbar-body {
+      padding: 8px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tb-section {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .tb-label {
+      font-size: 9px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.28);
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      padding: 2px 4px 4px;
+    }
+
+    .tb-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.03);
+      color: rgba(240, 240, 245, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 7px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 11.5px;
+      text-align: left;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .tb-btn:hover {
+      background: rgba(6, 182, 212, 0.08);
+      border-color: rgba(6, 182, 212, 0.3);
+      color: #fff;
+    }
+
+    .tb-btn:active {
+      transform: scale(0.97);
+    }
+
+    .tb-btn.active-tool {
+      background: rgba(245, 211, 0, 0.1);
+      border-color: rgba(245, 211, 0, 0.4);
+      color: #f5d300;
+    }
+
+    .tb-btn-icon {
+      font-size: 13px;
+      min-width: 16px;
+      text-align: center;
+    }
+
+    /* ---- INFO BAR ---- */
+    #dluss_infobar {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(13, 13, 15, 0.85);
+      color: rgba(240, 240, 245, 0.5);
+      padding: 5px 18px;
+      border-radius: 20px;
+      font-size: 11px;
+      z-index: 150;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      white-space: nowrap;
+      transition: color 0.3s;
+    }
+
+    /* ---- FPS COUNTER ---- */
+    #dluss_fps {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(13, 13, 15, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      color: #22c55e;
+      z-index: 150;
+      backdrop-filter: blur(8px);
+      letter-spacing: 0.5px;
+      transition: color 0.5s;
+      display: none;
+    }
+
+    #dluss_fps.visible {
+      display: block;
+    }
+
+    /* ---- SIDEBAR POTREE ---- */
+    #potree_sidebar_container {
+      z-index: 100;
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #potree_sidebar_container.sidebar-hidden {
+      transform: translateX(-105%);
+    }
+
+    /* Nascondere menu sidebar non necessari nella versione light */
+    #menu_tools,
+    #menu_tools + div,
+    #menu_scene,
+    #menu_scene + div,
+    #menu_filters,
+    #menu_filters + div,
+    #menu_about,
+    #menu_about + div {
+      display: none !important;
+    }
+
+    #potree_branding {
+      display: none !important;
+    }
+
+    /* ---- SIDEBAR TOGGLE BUTTON ---- */
+    #btn_sidebar_toggle {
+      background: none;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      color: rgba(240, 240, 245, 0.65);
+      cursor: pointer;
+      padding: 5px 10px;
+      font-size: 18px;
+      line-height: 1;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    #btn_sidebar_toggle:hover {
+      background: rgba(245, 211, 0, 0.08);
+      border-color: rgba(245, 211, 0, 0.3);
+      color: #f5d300;
+    }
+
+    #btn_sidebar_toggle.sidebar-open {
+      border-color: rgba(245, 211, 0, 0.25);
+      color: rgba(245, 211, 0, 0.7);
+    }
+
+    /* ============================================================
+       RESPONSIVE — 3 breakpoint
+    ============================================================ */
+
+    /* === TABLET (< 1024px) === */
+    @media (max-width: 1024px) {
+      #dluss_toolbar {
+        width: 170px;
+      }
+    }
+
+    /* === MOBILE (< 768px) === */
+    @media (max-width: 768px) {
+      #dluss_header {
+        height: 42px;
+        padding: 0 10px;
+      }
+      .header-title { font-size: 12px; }
+      .header-subtitle { display: none; }
+      #header_project_name {
+        font-size: 10px;
+        padding: 2px 8px;
+        max-width: 140px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Toolbar: barra fissa in basso */
+      #dluss_toolbar {
+        position: fixed;
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        max-height: none;
+        border-radius: 16px 16px 0 0;
+        display: flex;
+        flex-direction: column;
+        z-index: 200;
+      }
+
+      #dluss_toolbar.collapsed .toolbar-body {
+        display: none;
+      }
+
+      .toolbar-header {
+        padding: 8px 16px;
+        min-height: 44px;
+      }
+
+      .toolbar-body {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+        gap: 6px;
+        padding: 8px 12px 16px;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      }
+
+      .tb-label {
+        grid-column: 1 / -1;
+        font-size: 9px;
+        margin-top: 4px;
+      }
+
+      .tb-section {
+        display: contents;
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+      }
+
+      .tb-btn {
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        min-height: 56px;
+        min-width: 56px;
+        padding: 8px 4px;
+        font-size: 10px;
+        gap: 4px;
+        text-align: center;
+      }
+
+      .tb-btn-icon {
+        font-size: 20px;
+      }
+
+      .btn-text, .btn-label {
+        font-size: 9px;
+        line-height: 1.1;
+      }
+
+      #dluss_infobar {
+        bottom: auto;
+        top: 46px;
+        font-size: 10px;
+        padding: 3px 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 90vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #dluss_fps {
+        bottom: auto;
+        top: 46px;
+        right: 8px;
+      }
+
+      #potree_sidebar_container {
+        width: 100% !important;
+        max-width: 100vw !important;
+      }
+    }
+
+    /* === SMALL MOBILE (< 480px) === */
+    @media (max-width: 480px) {
+      .toolbar-body {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .tb-btn {
+        min-height: 52px;
+        padding: 6px 2px;
+      }
+
+      #header_project_name {
+        display: none;
+      }
+
+      #dluss_infobar {
+        font-size: 9px;
+        padding: 2px 8px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- LOADING OVERLAY -->
+  <div id="dluss_loading">
+    <div class="loading-brand">
+      <div class="loading-logo-box"><img src="./logo.jpg" alt="DLUss"
+          style="width:100%;height:100%;object-fit:contain;border-radius:6px;"></div>
+      <div class="loading-brand-text">
+        <span class="loading-brand-name">Viewer DLUss</span>
+        <span class="loading-brand-sub">Point Cloud Viewer</span>
+      </div>
+    </div>
+    <div class="loading-spinner-wrap">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">Caricamento nuvola di punti...</div>
+      <div class="loading-bar-wrap">
+        <div class="loading-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER BAR -->
+  <div id="dluss_header">
+    <div class="header-brand">
+      <div class="header-logo"><img src="./logo.jpg" alt="DLUss"
+          style="width:100%;height:100%;object-fit:contain;border-radius:4px;"></div>
+      <div>
+        <div class="header-title">Viewer DLUss</div>
+        <div class="header-subtitle">by 3DLUss</div>
+      </div>
+    </div>
+    <button id="btn_sidebar_toggle" title="Mostra/nascondi pannello Potree">☰</button>
+    <div id="header_project_name">Caricamento...</div>
+  </div>
+
+  <!-- CONTENITORI OBBLIGATORI POTREE -->
+  <div class="potree_container" style="position:absolute; width:100%; height:100%; left:0; top:0;">
+    <div id="potree_render_area"></div>
+    <div id="potree_sidebar_container"></div>
+  </div>
+
+  <!-- TOOLBAR VIEWER DLUSS (light: solo switcher + navigazione) -->
+  <div id="dluss_toolbar">
+    <div class="toolbar-header" id="toolbar_toggle">
+      <span class="toolbar-header-title">🔧 Strumenti</span>
+      <span class="toolbar-toggle-icon" id="toggle_icon">▲</span>
+    </div>
+
+    <div class="toolbar-body">
+      <!-- NUVOLA DI PUNTI -->
+      <div class="tb-label">Nuvola attiva</div>
+      <button class="tb-btn" id="btn_cloud_acquedotto">
+        <span class="tb-btn-icon">💧</span><span class="btn-text">Fonte Acquedotto</span>
+      </button>
+      <button class="tb-btn" id="btn_cloud_castello">
+        <span class="tb-btn-icon">🏛️</span><span class="btn-text">Castello Fond.</span>
+      </button>
+
+      <!-- NAVIGAZIONE -->
+      <div class="tb-section">
+        <div class="tb-label">Navigazione</div>
+        <button class="tb-btn" id="btn_top">
+          <span class="tb-btn-icon">⬆️</span><span class="btn-text">Vista Top</span>
+        </button>
+        <button class="tb-btn" id="btn_front">
+          <span class="tb-btn-icon">↗️</span><span class="btn-text">Vista Fronte</span>
+        </button>
+        <button class="tb-btn" id="btn_fit">
+          <span class="tb-btn-icon">🔍</span><span class="btn-text">Mostra tutto</span>
+        </button>
+        <button class="tb-btn" id="btn_ortho">
+          <span class="tb-btn-icon">📐</span><span class="btn-label">Ortografica</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FPS COUNTER -->
+  <div id="dluss_fps"></div>
+
+  <!-- INFO BAR -->
+  <div id="dluss_infobar">
+    Viewer DLUss — Caricamento... · Rotella = zoom · Trascina = ruota · Tasto destro = pan
+  </div>
+
+  <!-- SCRIPT POTREE — ORDINE OBBLIGATORIO -->
+  <script src="libs/jquery/jquery-3.1.1.min.js"></script>
+  <script src="libs/spectrum/spectrum.js"></script>
+  <script src="libs/jquery-ui/jquery-ui.min.js"></script>
+  <script src="libs/three.js/build/three.min.js"></script>
+  <script src="libs/other/BinaryHeap.js"></script>
+  <script src="libs/tween/tween.min.js"></script>
+  <script src="libs/d3/d3.js"></script>
+  <script src="libs/proj4/proj4.js"></script>
+  <script src="libs/openlayers3/ol.js"></script>
+  <script src="libs/i18next/i18next.js"></script>
+  <script src="libs/jstree/jstree.min.js"></script>
+  <script src="libs/potree/potree.js"></script>
+  <script src="libs/plasio/js/laslaz.js"></script>
+
+  <script>
+    "use strict";
+
+    // ============================================================
+    // CONFIGURAZIONE
+    // ============================================================
+    const DLUSS_CONFIG = {
+      cloudPath: "./pointclouds/fonte-acquedotto/metadata.json",
+      projectName: "Viewer DLUss — Fonte Acquedotto",
+      geoOffset: null,
+      projection: null
+    };
+
+    // Registro nuvole disponibili
+    const CLOUDS = [
+      {
+        id: "acquedotto",
+        btnId: "btn_cloud_acquedotto",
+        path: "./pointclouds/fonte-acquedotto/metadata.json",
+        name: "Viewer DLUss — Fonte Acquedotto"
+      },
+      {
+        id: "castello",
+        btnId: "btn_cloud_castello",
+        path: "./pointclouds/castello-fondazione/metadata.json",
+        name: "Viewer DLUss — Castello Fondazione"
+      }
+    ];
+
+    window.addEventListener("load", () => {
+      // ----------------------------------------------------------
+      // 0. URL PARAMS — override config
+      // ----------------------------------------------------------
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("cloud")) {
+        DLUSS_CONFIG.cloudPath = urlParams.get("cloud");
+        DLUSS_CONFIG.projectName = urlParams.get("name") || "Viewer DLUss";
+      }
+
+      let viewer;
+      let isOrtho = false;
+
+      // Performance monitoring
+      let fpsLastCount = 0;
+      let fpsLastTime = performance.now();
+      let currentFPS = 60;
+      let lastAdaptTime = 0;
+
+      // ----------------------------------------------------------
+      // Helpers UI
+      // ----------------------------------------------------------
+      const el = id => document.getElementById(id);
+
+      function updateInfoBar(text) {
+        el("dluss_infobar").textContent = text;
+      }
+
+      // --- Sidebar toggle ---
+      const sidebarEl = el("potree_sidebar_container");
+      let sidebarOpen = window.innerWidth > 768;
+      if (!sidebarOpen) sidebarEl.classList.add("sidebar-hidden");
+      const sidebarBtn = el("btn_sidebar_toggle");
+      sidebarBtn.classList.toggle("sidebar-open", sidebarOpen);
+      sidebarBtn.addEventListener("click", () => {
+        sidebarOpen = !sidebarOpen;
+        sidebarEl.classList.toggle("sidebar-hidden", !sidebarOpen);
+        sidebarBtn.classList.toggle("sidebar-open", sidebarOpen);
+      });
+
+      // ----------------------------------------------------------
+      // 1. INIZIALIZZAZIONE VIEWER
+      // ----------------------------------------------------------
+      viewer = new Potree.Viewer(el("potree_render_area"));
+
+      viewer.setEDLEnabled(true);
+      viewer.setFOV(60);
+      viewer.setPointBudget(5_000_000);
+      viewer.setBackground("gradient");
+      viewer.setMinNodeSize(50);
+      viewer.loadSettingsFromURL();
+
+      // GUI sidebar in italiano
+      viewer.loadGUI(() => {
+        viewer.setLanguage("it");
+      });
+
+      // Mobile: auto-riduzione performance
+      if (/Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+        viewer.setPointBudget(400_000);
+        viewer.setEDLEnabled(false);
+        viewer.setMinNodeSize(100);
+      }
+
+      // ----------------------------------------------------------
+      // 2. CARICAMENTO NUVOLA DI PUNTI
+      // ----------------------------------------------------------
+      el("header_project_name").textContent = DLUSS_CONFIG.projectName;
+
+      Potree.loadPointCloud(
+        DLUSS_CONFIG.cloudPath,
+        DLUSS_CONFIG.projectName,
+        e => {
+          const pointcloud = e.pointcloud;
+          const material = pointcloud.material;
+
+          material.size = 1;
+          material.pointSizeType = Potree.PointSizeType.ADAPTIVE;
+          material.shape = Potree.PointShape.CIRCLE;
+          material.activeAttributeName = "rgba";
+
+          // Fix tightBoundingBox (PotreeConverter 2.x crea cubo gonfiato)
+          const pcoGeom = pointcloud.pcoGeometry;
+          const posAttr = pointcloud.getAttribute("position");
+          if (posAttr && Array.isArray(posAttr.range[0])) {
+            const aMin = new THREE.Vector3(...posAttr.range[0]);
+            const aMax = new THREE.Vector3(...posAttr.range[1]);
+            aMin.sub(pcoGeom.offset);
+            aMax.sub(pcoGeom.offset);
+            const tbb = new THREE.Box3(aMin, aMax);
+            pcoGeom.tightBoundingBox = tbb;
+            pcoGeom.tightBoundingSphere = tbb.getBoundingSphere(new THREE.Sphere());
+            material.heightMin = aMin.z;
+            material.heightMax = aMax.z;
+          }
+
+          viewer.scene.addPointCloud(pointcloud);
+          viewer.fitToScreen();
+
+          // FPS monitor
+          startFPSMonitor();
+
+          // Nascondi loading
+          const overlay = el("dluss_loading");
+          overlay.classList.add("hidden");
+          setTimeout(() => overlay.style.display = "none", 700);
+
+          // Info bar
+          const nPunti = pointcloud.pcoGeometry?.numPoints;
+          const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
+          updateInfoBar(
+            `Viewer DLUss — ${nPunti ? nPunti.toLocaleString("it") + " punti · " : ""}` +
+            (isMobile
+              ? "1 dito = ruota · Pinch = zoom · 3 dita = pan"
+              : "Rotella = zoom · Trascina = ruota · Tasto destro = pan")
+          );
+
+          // Proiezione UTM (se configurata)
+          if (DLUSS_CONFIG.projection) {
+            const EPSG_DEFS = {
+              "EPSG:32632": "+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs",
+              "EPSG:32633": "+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs",
+              "EPSG:32634": "+proj=utm +zone=34 +datum=WGS84 +units=m +no_defs",
+            };
+            const def = EPSG_DEFS[DLUSS_CONFIG.projection];
+            if (def) proj4.defs(DLUSS_CONFIG.projection, def);
+          }
+        },
+        e => {
+          console.error("Errore caricamento nuvola:", e);
+          const wrap = el("dluss_loading").querySelector(".loading-spinner-wrap");
+          wrap.querySelector(".loading-spinner").style.display = "none";
+          wrap.querySelector(".loading-text").textContent =
+            "⚠️ Nuvola non trovata. Verificare DLUSS_CONFIG.cloudPath";
+          const retryBtn = document.createElement("button");
+          retryBtn.textContent = "🔄 Riprova";
+          retryBtn.style.cssText =
+            "margin-top:20px;padding:10px 24px;background:#f5d300;color:#0d0d0f;" +
+            "border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;";
+          retryBtn.onclick = () => location.reload();
+          wrap.appendChild(retryBtn);
+        }
+      );
+
+      // ----------------------------------------------------------
+      // 3. SWITCH NUVOLA
+      // ----------------------------------------------------------
+      function loadCloud(cloudDef) {
+        if (DLUSS_CONFIG.cloudPath === cloudDef.path) return;
+
+        CLOUDS.forEach(c => el(c.btnId).classList.remove("active-tool"));
+        el(cloudDef.btnId).classList.add("active-tool");
+        el("header_project_name").textContent = "Cambio nuvola...";
+
+        const overlay = el("dluss_loading");
+        overlay.style.display = "";
+        overlay.classList.remove("hidden");
+
+        const url = new URL(window.location.href);
+        url.searchParams.set("cloud", cloudDef.path);
+        url.searchParams.set("name", cloudDef.name);
+        url.searchParams.delete("position");
+        url.searchParams.delete("target");
+
+        window.location.href = url.toString();
+      }
+
+      el("btn_cloud_acquedotto").onclick = () => loadCloud(CLOUDS[0]);
+      el("btn_cloud_castello").onclick = () => loadCloud(CLOUDS[1]);
+
+      // Segna nuvola attiva
+      (function markDefaultCloud() {
+        const defaultPath = DLUSS_CONFIG.cloudPath;
+        const match = CLOUDS.find(c => {
+          const folder = c.path.replace("./pointclouds/", "").replace("/metadata.json", "");
+          return defaultPath === c.path || defaultPath.includes(folder);
+        });
+        if (match) el(match.btnId).classList.add("active-tool");
+        else el("btn_cloud_acquedotto").classList.add("active-tool");
+      })();
+
+      // ----------------------------------------------------------
+      // 4. NAVIGAZIONE
+      // ----------------------------------------------------------
+      el("btn_top").onclick = () => viewer.setView("U");
+      el("btn_front").onclick = () => viewer.setView("F");
+      el("btn_fit").onclick = () => viewer.fitToScreen();
+
+      el("btn_ortho").onclick = () => {
+        isOrtho = !isOrtho;
+        viewer.setCameraMode(
+          isOrtho ? Potree.CameraMode.ORTHOGRAPHIC : Potree.CameraMode.PERSPECTIVE
+        );
+        el("btn_ortho").querySelector(".tb-btn-icon").textContent = isOrtho ? "🔭" : "📐";
+        el("btn_ortho").querySelector(".btn-label").textContent = isOrtho ? "Prospettica" : "Ortografica";
+        if (isOrtho) el("btn_ortho").classList.add("active-tool");
+        else el("btn_ortho").classList.remove("active-tool");
+      };
+
+      // ----------------------------------------------------------
+      // 5. TOOLBAR TOGGLE
+      // ----------------------------------------------------------
+      el("toolbar_toggle").onclick = () => {
+        const toolbar = el("dluss_toolbar");
+        const icon = el("toggle_icon");
+        toolbar.classList.toggle("collapsed");
+        icon.textContent = toolbar.classList.contains("collapsed") ? "▼" : "▲";
+      };
+
+      // ----------------------------------------------------------
+      // 6. FPS MONITOR + AUTO-ADAPTIVE
+      // ----------------------------------------------------------
+      function autoAdaptQuality(fps) {
+        const now = performance.now();
+        if (now - lastAdaptTime < 5000) return;
+
+        const budget = viewer.getPointBudget();
+        if (fps < 15 && budget > 400_000) {
+          const next = Math.max(400_000, Math.round(budget * 0.6));
+          viewer.setPointBudget(next);
+          lastAdaptTime = now;
+          updateInfoBar(`⚡ Auto-ottimizzazione: budget → ${(next / 1_000_000).toFixed(1)}M punti (FPS: ${fps})`);
+        }
+      }
+
+      function startFPSMonitor() {
+        el("dluss_fps").classList.add("visible");
+        setInterval(() => {
+          if (!viewer?.renderer) return;
+          const now = performance.now();
+          const elapsed = now - fpsLastTime;
+          const frames = viewer.renderer.info.render.frame - fpsLastCount;
+          currentFPS = elapsed > 0 ? Math.round(frames * 1000 / elapsed) : 0;
+          fpsLastCount = viewer.renderer.info.render.frame;
+          fpsLastTime = now;
+
+          const fpsEl = el("dluss_fps");
+          fpsEl.textContent = `${currentFPS} FPS`;
+          fpsEl.style.color = currentFPS >= 30 ? '#22c55e'
+            : currentFPS >= 20 ? '#f5d300'
+              : '#ef4444';
+
+          autoAdaptQuality(currentFPS);
+        }, 1000);
+      }
+
+    }); // end window.load
+  </script>
+
+</body>
+
+</html>
